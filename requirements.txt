@@ -3,3 +3,5 @@ openai
 psycopg[binary]
 pgvector
 python-dotenv
+fastapi
+uvicorn[standard]

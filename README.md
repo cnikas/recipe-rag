@@ -6,8 +6,9 @@ can be retrieved with **semantic (vector) search combined with structured filter
 (cooking time, tags, ingredients). The end goal is a full RAG application with a
 **web UI** for natural-language recipe search and grounded Q&A.
 
-> **Status:** the offline **data ingestion pipeline** is implemented. The retrieval API,
-> answer generation, and web UI are planned — see the [Roadmap](#roadmap).
+> **Status:** the **ingestion pipeline** and the **hybrid search step** (query understanding
+> via a small LLM + vector/structured retrieval, exposed through a FastAPI) are implemented.
+> Answer generation and the web UI are planned — see the [Roadmap](#roadmap).
 
 ## Current features
 
@@ -23,6 +24,13 @@ can be retrieved with **semantic (vector) search combined with structured filter
   search.
 - Runs built-in **verification** (row/embedding counts, empty-field checks, and a sample
   hybrid query).
+
+- Splits a messy natural-language query into structured filters (`max_minutes`,
+  `required_tags`, `must_contain_ingredients`, `semantic_query`) via a small LLM (OpenRouter).
+- Runs hybrid retrieval: hard constraints in SQL (time / tags / ingredients, all-AND) ranked
+  by pgvector cosine similarity, with HNSW + exact-search fallback and a filter-relaxation ladder.
+- Matches ingredients with alias expansion + word-boundary regex (so `feta` matches `feta cheese`).
+- Exposes it all through a **FastAPI** query API (`POST /search`, `GET /health`).
 
 ## Tech stack
 
@@ -53,6 +61,8 @@ are part of the same dataset but are not required by the ingestion pipeline.
 .
 ├── docker-compose.yml   # PostgreSQL + pgvector service
 ├── ingest.py            # Offline ingestion: CSV -> embeddings -> Postgres
+├── search.py            # Search step: LLM query parsing + hybrid SQL/vector retrieval
+├── api.py               # FastAPI query API (POST /search, GET /health)
 ├── requirements.txt     # Python dependencies
 ├── .env.example         # Template for required environment variables
 ├── .env                 # Local secrets/config (gitignored)
@@ -101,6 +111,7 @@ are part of the same dataset but are not required by the ingestion pipeline.
 | `POSTGRES_PORT`      | no       | `5432`              | Database port                                 |
 | `DATABASE_URL`       | no       | —                   | Full connection URL (overrides the above)     |
 | `OPENROUTER_API_KEY` | yes      | —                   | API key for generating embeddings             |
+| `QUERY_LLM_MODEL`     | no       | `openai/gpt-4o-mini`| Small LLM used to split queries into filters   |
 
 ## Running the ingestion
 
@@ -164,11 +175,58 @@ the foundation the future retrieval API and web UI will build on.
 
 - [x] Offline ingestion pipeline (CSV → cleaning → embeddings → Postgres/pgvector)
 - [x] Normalized schema + HNSW vector index + verification
-- [ ] Retrieval layer (vector search + tag/ingredient/time filters)
-- [ ] Query API (e.g. FastAPI) exposing hybrid search
+- [x] Retrieval layer (vector search + tag/ingredient/time filters)
+- [x] Query API (FastAPI) exposing hybrid search
 - [ ] Generation step — grounded answers with recipe citations via an LLM (OpenRouter)
 - [ ] Web UI — natural-language search/chat, filters, and recipe detail cards
 - [ ] Evaluation & tuning (retrieval quality, reranking, embedding/model choices)
+
+## Searching (query step)
+
+The search step (`search.py` + `api.py`) turns a messy request into structured filters
+with a small LLM, then retrieves with hybrid SQL + vector similarity:
+
+```
+"I have chickpeas and feta, want something bright and crispy under 25 mins, vegetarian"
+  -> {"max_minutes": 25, "required_tags": ["vegetarian"],
+      "must_contain_ingredients": ["chickpeas", "feta"],
+      "semantic_query": "bright, zesty, crispy Mediterranean dish"}
+  -> SQL: minutes <= 25 AND tag 'vegetarian' AND (chickpeas AND feta)
+     ORDER BY embedding <=> query_vec LIMIT k
+```
+
+**CLI**
+
+```bash
+python search.py "I have chickpeas and feta, want something bright and crispy under 25 mins, vegetarian"
+```
+
+Options: `--db-url`, `--top-k` (default 10), `--model`.
+
+**API**
+
+```bash
+uvicorn api:app --reload   # then
+curl -s localhost:8000/search -H 'Content-Type: application/json'   -d '{"query": "something bright and crispy under 25 mins, vegetarian", "top_k": 5}'
+```
+
+Returns `{filters, results, relaxed}` where each result carries `title`, `minutes`,
+`tags`, `ingredients`, `distance`, `similarity`, and an `instructions_snippet`.
+
+**How it works**
+
+1. **Query understanding** — a small LLM (default `openai/gpt-4o-mini`, override via
+   `QUERY_LLM_MODEL`) emits strict JSON. The allowed `required_tags` are constrained to a
+   curated list intersected with the tags actually present in `recipe_tags`, and a
+   parse failure falls back to a pure vector query.
+2. **Retrieval** — hard filters are applied in SQL (all required tags and all required
+   ingredients must be present), ranked by `embedding <=> query_embedding`. It first uses
+   the HNSW index (`hnsw.ef_search` = 400), retries with an exact scan if filtering
+   prunes too many candidates, and if nothing matches relaxes filters in order
+   (drop ingredients → drop tags → drop time → pure vector), flagging `relaxed: true`.
+3. **Ingredient matching** — each required ingredient is expanded with a synonym map and
+   singular/plural variants, then matched with exact equality or a word-boundary regex
+   (`\m...\M`), so `feta` matches `feta cheese` without `egg` matching `eggplant`.
 
 ## Notes
 

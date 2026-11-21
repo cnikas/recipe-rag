@@ -17,3 +17,6 @@ dataset/
 .vscode/
 *.swp
 .DS_Store
+
+.agents
+skills-lock.json
