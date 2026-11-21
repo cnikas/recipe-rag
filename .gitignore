@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Environment / secrets
+.env
+
+# Data (large files, not committed)
+dataset/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
