@@ -36,7 +36,6 @@ dependencies = [
 
 [project.scripts]
 recipe-rag-ingest = "recipe_rag.ingest:main"
-recipe-rag-search = "recipe_rag.search:main"
 recipe-rag-api = "recipe_rag.api:main"
 
 [dependency-groups]

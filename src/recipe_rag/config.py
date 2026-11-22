@@ -16,6 +16,15 @@ HNSW_EF_SEARCH = 400
 MAX_RETRIES = 5
 INITIAL_BACKOFF = 2.0  # seconds
 
+# Rejection guardrails for the query API.
+# Returned when a request is classified as irrelevant (off-topic / injection).
+REFUSAL_MESSAGE = (
+    "I can only help with recipe questions — searching, filtering, or answering "
+    "questions about recipes."
+)
+# Hard cap on the length of a query string, to bound prompt/embedding cost.
+MAX_QUERY_LENGTH = 500
+
 
 def default_db_url() -> str:
     """Build the default PostgreSQL connection URL from env / defaults."""

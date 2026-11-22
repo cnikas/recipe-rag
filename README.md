@@ -9,9 +9,10 @@ can be retrieved with **semantic (vector) search combined with structured filter
 (cooking time, tags, ingredients). The end goal is a full RAG application with a
 **web UI** for natural-language recipe search and grounded Q&A.
 
-> **Status:** the **ingestion pipeline** and the **hybrid search step** (query understanding
-> via a small LLM + vector/structured retrieval, exposed through a FastAPI) are implemented.
-> Answer generation and the web UI are planned — see the [Roadmap](#roadmap).
+> **Status:** the **ingestion pipeline**, the **hybrid search step** (query understanding
+> via a small LLM + vector/structured retrieval), and the **answer-generation step**
+> (grounded answers with recipe citations) are implemented through a FastAPI.
+> The web UI is planned — see the [Roadmap](#roadmap).
 
 ## Current features
 
@@ -34,6 +35,8 @@ can be retrieved with **semantic (vector) search combined with structured filter
   by pgvector cosine similarity, with HNSW + exact-search fallback and a filter-relaxation ladder.
 - Matches ingredients with alias expansion + word-boundary regex (so `feta` matches `feta cheese`).
 - Exposes it all through a **FastAPI** query API (`POST /search`, `GET /health`).
+- Generates **grounded answers with recipe citations** from the retrieved recipes via an LLM
+  (OpenRouter), exposed through `POST /answer` (see below).
 
 ## Tech stack
 
@@ -73,7 +76,8 @@ are part of the same dataset but are not required by the ingestion pipeline.
 │   ├── clients.py             # OpenRouter client + embedding helpers
 │   ├── ingest.py              # offline ingestion: CSV → embeddings → Postgres
 │   ├── search.py              # search step: LLM query parsing + hybrid retrieval
-│   └── api.py                 # FastAPI query API (POST /search, GET /health)
+│   ├── generate.py            # generation step: grounded answers + citations
+│   └── api.py                 # FastAPI query API (POST /search, POST /answer, GET /health)
 ├── tests/                     # unit tests (no DB or API keys required)
 ├── docker-compose.yml         # PostgreSQL + pgvector service
 ├── pyproject.toml             # project metadata, dependencies, tooling config
@@ -125,7 +129,7 @@ are part of the same dataset but are not required by the ingestion pipeline.
 | `POSTGRES_PORT`      | no       | `5432`                              | Database port                              |
 | `DATABASE_URL`       | no       | —                                   | Full connection URL (overrides the above)  |
 | `OPENROUTER_API_KEY` | yes      | —                                   | API key for generating embeddings          |
-| `QUERY_LLM_MODEL`    | no       | `deepseek/deepseek-v4.1-flash-1017` | Small LLM used to split queries into filters |
+| `QUERY_LLM_MODEL`    | no       | `deepseek/deepseek-v4.1-flash-1017` | Small LLM used for query understanding and answer generation |
 
 ## Running the ingestion
 
@@ -191,7 +195,7 @@ the foundation the future retrieval API and web UI will build on.
 - [x] Normalized schema + HNSW vector index + verification
 - [x] Retrieval layer (vector search + tag/ingredient/time filters)
 - [x] Query API (FastAPI) exposing hybrid search
-- [ ] Generation step — grounded answers with recipe citations via an LLM (OpenRouter)
+- [x] Generation step — grounded answers with recipe citations via an LLM (OpenRouter, API only)
 - [ ] Web UI — natural-language search/chat, filters, and recipe detail cards
 - [ ] Evaluation & tuning (retrieval quality, reranking, embedding/model choices)
 
@@ -209,11 +213,6 @@ with a small LLM, then retrieves with hybrid SQL + vector similarity:
      ORDER BY embedding <=> query_vec LIMIT k
 ```
 
-**CLI**
-
-```bash
-uv run recipe-rag-search "I have chickpeas and feta, want something bright and crispy under 25 mins, vegetarian"
-```
 
 Options: `--db-url`, `--top-k` (default 10), `--model`.
 
@@ -229,6 +228,22 @@ curl -s localhost:8000/search -H 'Content-Type: application/json' \
 
 Returns `{filters, results, relaxed}` where each result carries `title`, `minutes`,
 `tags`, `ingredients`, `distance`, `similarity`, and an `instructions_snippet`.
+
+**Answering (generation step)**
+
+The answer step (`generate.py` + `POST /answer`) runs the same hybrid search, then feeds the
+top recipes (full ingredients and instructions) to an LLM (same `QUERY_LLM_MODEL`) with strict
+grounding rules. The model must answer **only from the retrieved recipes** and cite them
+inline as `[1]`, `[2]`, … returning strict JSON `{answer, cited_ids}`.
+
+```bash
+curl -s localhost:8000/answer -H 'Content-Type: application/json' \
+  -d '{"query": "something bright and crispy under 25 mins, vegetarian", "top_k": 5}'
+```
+
+Returns `{answer, sources, filters, relaxed}` where `sources` are the recipes actually cited
+(`id`, `title`, `minutes`, `tags`, `ingredients`, `similarity`). On a JSON parse failure the
+raw reply is returned with an empty `sources` list instead of erroring.
 
 **How it works**
 

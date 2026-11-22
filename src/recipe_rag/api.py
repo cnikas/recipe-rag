@@ -8,16 +8,17 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from openai import OpenAI
 from pgvector.psycopg import register_vector
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import __version__
+from . import generate as gen
 from . import search as sr
 from .clients import create_client, embed_query
-from .config import HNSW_EF_SEARCH, default_db_url
+from .config import HNSW_EF_SEARCH, MAX_QUERY_LENGTH, REFUSAL_MESSAGE, default_db_url
 
 load_dotenv()
 
-app = FastAPI(title="Recipe RAG Search", version=__version__)
+app = FastAPI(title="Recipe RAG", version=__version__)
 
 
 @lru_cache(maxsize=1)
@@ -34,9 +35,8 @@ def get_db_url() -> str:
 
 
 class SearchRequest(BaseModel):
-    query: str
-    top_k: int = 10
-    model: str | None = None
+    query: str = Field(..., min_length=1, max_length=MAX_QUERY_LENGTH)
+    top_k: int = Field(10, ge=1, le=20)
 
 
 class FiltersOut(BaseModel):
@@ -61,6 +61,31 @@ class SearchResponse(BaseModel):
     filters: FiltersOut
     results: list[Hit]
     relaxed: bool
+    refused: bool = False
+    message: str = ""
+
+
+class AnswerRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=MAX_QUERY_LENGTH)
+    top_k: int = Field(5, ge=1, le=20)
+
+
+class Source(BaseModel):
+    id: int
+    title: str
+    minutes: int
+    tags: list[str]
+    ingredients: list[str]
+    similarity: float
+
+
+class AnswerResponse(BaseModel):
+    answer: str
+    sources: list[Source]
+    filters: FiltersOut
+    relaxed: bool
+    refused: bool = False
+    message: str = ""
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -78,7 +103,20 @@ def search_endpoint(req: SearchRequest):
     conn.execute(f"SET hnsw.ef_search = {HNSW_EF_SEARCH}")
     try:
         filterable_tags = sr.load_filterable_tags(conn)
-        filters = sr.parse_query(client, req.query, filterable_tags, req.model)
+        filters = sr.parse_query(client, req.query, filterable_tags)
+        if not filters.relevant:
+            return SearchResponse(
+                filters=FiltersOut(
+                    max_minutes=filters.max_minutes,
+                    required_tags=filters.required_tags,
+                    must_contain_ingredients=filters.must_contain_ingredients,
+                    semantic_query=filters.semantic_query,
+                ),
+                results=[],
+                relaxed=False,
+                refused=True,
+                message=REFUSAL_MESSAGE,
+            )
         query_vec = embed_query(client, filters.semantic_query)
         hits, relaxed = sr.run_hybrid_search(conn, filters, query_vec, req.top_k)
 
@@ -106,6 +144,39 @@ def search_endpoint(req: SearchRequest):
         )
     finally:
         conn.close()
+
+
+@app.post("/answer", response_model=AnswerResponse)
+def answer_endpoint(req: AnswerRequest):
+    try:
+        client = get_client()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    result = gen.answer(client, get_db_url(), req.query, req.top_k)
+    return AnswerResponse(
+        answer=result["answer"],
+        refused=result.get("refused", False),
+        message=REFUSAL_MESSAGE if result.get("refused") else "",
+        sources=[
+            Source(
+                id=h.id,
+                title=h.title,
+                minutes=h.minutes,
+                tags=h.tags,
+                ingredients=h.ingredients,
+                similarity=h.similarity,
+            )
+            for h in result["sources"]
+        ],
+        filters=FiltersOut(
+            max_minutes=result["filters"].max_minutes,
+            required_tags=result["filters"].required_tags,
+            must_contain_ingredients=result["filters"].must_contain_ingredients,
+            semantic_query=result["filters"].semantic_query,
+        ),
+        relaxed=result["relaxed"],
+    )
 
 
 @app.get("/health")

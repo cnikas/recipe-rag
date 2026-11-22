@@ -160,3 +160,56 @@ class TestRecipeHit:
             instructions_snippet="s",
         )
         assert h.similarity == pytest.approx(0.8)
+
+
+class TestRelevanceGate:
+    def test_relevant_true_parsed(self):
+        data = {
+            "max_minutes": None,
+            "required_tags": [],
+            "must_contain_ingredients": [],
+            "semantic_query": "chicken soup",
+            "relevant": True,
+            "reason": "",
+        }
+        f = _validate_filters(data, [])
+        assert f.relevant is True
+        assert f.reason == ""
+
+    def test_off_topic_flagged(self):
+        data = {
+            "semantic_query": "",
+            "relevant": False,
+            "reason": "off-topic",
+        }
+        f = _validate_filters(data, [])
+        assert f.relevant is False
+        assert f.reason == "off-topic"
+
+    def test_injection_flagged(self):
+        data = {"relevant": False, "reason": "injection"}
+        f = _validate_filters(data, [])
+        assert f.relevant is False
+        assert f.reason == "injection"
+
+    def test_missing_relevant_fails_open(self):
+        f = _validate_filters({"semantic_query": "pasta"}, [])
+        assert f.relevant is True
+        assert f.reason == ""
+
+    def test_malformed_relevant_fails_open(self):
+        for value in ("yes", 1, None, 0):
+            f = _validate_filters({"relevant": value}, [])
+            assert f.relevant is True
+
+    def test_reason_stripped_and_non_string_coerced(self):
+        assert (
+            _validate_filters({"relevant": False, "reason": "  off-topic  "}, []).reason
+            == "off-topic"
+        )
+        assert _validate_filters({"relevant": False, "reason": 5}, []).reason == ""
+
+    def test_default_fields(self):
+        f = SearchFilters()
+        assert f.relevant is True
+        assert f.reason == ""
