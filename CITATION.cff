@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "Please cite the Food.com dataset when using this project."
+type: dataset
+title: "Food.com Recipes and Interactions"
+authors:
+  - family-names: Li
+    given-names: Shuyang
+year: 2019
+publisher: Kaggle
+doi: 10.34740/KAGGLE/DSV/783630
+url: https://doi.org/10.34740/KAGGLE/DSV/783630

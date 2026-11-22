@@ -1,5 +1,8 @@
 # Recipe RAG
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)](https://www.python.org/)
+
 A hybrid **Retrieval-Augmented Generation (RAG)** application over the Food.com recipe
 dataset. Recipes are cleaned, embedded, and stored in **PostgreSQL + pgvector** so they
 can be retrieved with **semantic (vector) search combined with structured filters**
@@ -34,13 +37,14 @@ can be retrieved with **semantic (vector) search combined with structured filter
 
 ## Tech stack
 
-| Component        | Choice                                             |
-| ---------------- | -------------------------------------------------- |
-| Language         | Python 3 (developed on 3.13)                       |
-| Database         | PostgreSQL 17 + pgvector (`pgvector/pgvector:pg17`)|
-| Embeddings       | OpenRouter → `openai/text-embedding-3-small`       |
-| DB driver        | psycopg 3 + `pgvector`                             |
-| Local orchestration | Docker Compose                                  |
+| Component            | Choice                                             |
+| -------------------- | -------------------------------------------------- |
+| Language             | Python 3.11+ (developed on 3.13)                   |
+| Database             | PostgreSQL 17 + pgvector (`pgvector/pgvector:pg17`)|
+| Embeddings           | OpenRouter → `openai/text-embedding-3-small`       |
+| DB driver            | psycopg 3 + `pgvector`                             |
+| Package / tooling    | `uv` + `pyproject.toml`, ruff, mypy, pytest        |
+| Local orchestration  | Docker Compose                                     |
 
 ## Data
 
@@ -55,35 +59,45 @@ dataset/RAW_recipes.csv
 The other CSVs in `dataset/` (`PP_recipes.csv`, `interactions_*.csv`, `ingr_map.pkl`, …)
 are part of the same dataset but are not required by the ingestion pipeline.
 
+> Shuyang Li. (2019). *Food.com Recipes and Interactions* [Dataset]. Kaggle.
+> https://doi.org/10.34740/KAGGLE/DSV/783630
+
 ## Project structure
 
 ```
 .
-├── docker-compose.yml   # PostgreSQL + pgvector service
-├── ingest.py            # Offline ingestion: CSV -> embeddings -> Postgres
-├── search.py            # Search step: LLM query parsing + hybrid SQL/vector retrieval
-├── api.py               # FastAPI query API (POST /search, GET /health)
-├── requirements.txt     # Python dependencies
-├── .env.example         # Template for required environment variables
-├── .env                 # Local secrets/config (gitignored)
-└── dataset/             # Source data (gitignored)
+├── .github/workflows/ci.yml   # GitHub Actions: lint, type-check, test
+├── src/recipe_rag/
+│   ├── __init__.py            # package metadata
+│   ├── config.py              # constants + PostgreSQL URL helper
+│   ├── clients.py             # OpenRouter client + embedding helpers
+│   ├── ingest.py              # offline ingestion: CSV → embeddings → Postgres
+│   ├── search.py              # search step: LLM query parsing + hybrid retrieval
+│   └── api.py                 # FastAPI query API (POST /search, GET /health)
+├── tests/                     # unit tests (no DB or API keys required)
+├── docker-compose.yml         # PostgreSQL + pgvector service
+├── pyproject.toml             # project metadata, dependencies, tooling config
+├── .env.example               # template for required environment variables
+├── .env                       # local secrets/config (gitignored)
+└── dataset/                   # source data (gitignored)
 ```
 
 ## Prerequisites
 
 - Python 3.11+
+- [uv](https://docs.astral.sh/uv/) (package & environment manager)
 - Docker + Docker Compose
 - An [OpenRouter](https://openrouter.ai/) API key
 
 ## Setup
 
-1. **Clone and create a virtual environment**
+1. **Clone, install dependencies, and create a virtual environment**
 
    ```bash
-   python -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
+   uv sync --all-groups
    ```
+
+   This creates `.venv` and installs the project plus its development dependencies.
 
 2. **Configure environment**
 
@@ -102,38 +116,38 @@ are part of the same dataset but are not required by the ingestion pipeline.
 
 ## Environment variables
 
-| Variable             | Required | Default             | Description                                   |
-| -------------------- | -------- | ------------------- | --------------------------------------------- |
-| `POSTGRES_USER`      | yes      | `raguser`           | Database user                                 |
-| `POSTGRES_PASSWORD`  | yes      | `local_dev_password`| Database password                             |
-| `POSTGRES_DB`        | yes      | `ragdb`             | Database name                                 |
-| `POSTGRES_HOST`      | no       | `localhost`         | Database host                                 |
-| `POSTGRES_PORT`      | no       | `5432`              | Database port                                 |
-| `DATABASE_URL`       | no       | —                   | Full connection URL (overrides the above)     |
-| `OPENROUTER_API_KEY` | yes      | —                   | API key for generating embeddings             |
-| `QUERY_LLM_MODEL`     | no       | `openai/gpt-4o-mini`| Small LLM used to split queries into filters   |
+| Variable             | Required | Default                             | Description                                |
+| -------------------- | -------- | ----------------------------------- | ------------------------------------------ |
+| `POSTGRES_USER`      | yes      | `raguser`                           | Database user                              |
+| `POSTGRES_PASSWORD`  | yes      | `local_dev_password`                | Database password                          |
+| `POSTGRES_DB`        | yes      | `ragdb`                             | Database name                              |
+| `POSTGRES_HOST`      | no       | `localhost`                         | Database host                              |
+| `POSTGRES_PORT`      | no       | `5432`                              | Database port                              |
+| `DATABASE_URL`       | no       | —                                   | Full connection URL (overrides the above)  |
+| `OPENROUTER_API_KEY` | yes      | —                                   | API key for generating embeddings          |
+| `QUERY_LLM_MODEL`    | no       | `deepseek/deepseek-v4.1-flash-1017` | Small LLM used to split queries into filters |
 
 ## Running the ingestion
 
 ```bash
-python ingest.py
+uv run recipe-rag-ingest
 ```
 
 By default this ingests up to **10,000** valid recipes from `dataset/RAW_recipes.csv`.
 
 ### Options
 
-| Flag           | Default                    | Description                              |
-| -------------- | -------------------------- | ---------------------------------------- |
-| `--input`      | `dataset/RAW_recipes.csv`  | Path to the source CSV                   |
-| `--db-url`     | built from env             | PostgreSQL connection URL                |
-| `--limit`      | `10000`                    | Max number of valid recipes to ingest    |
-| `--batch-size` | `100`                      | Documents per embeddings API call        |
+| Flag           | Default                   | Description                            |
+| -------------- | ------------------------- | -------------------------------------- |
+| `--input`      | `dataset/RAW_recipes.csv` | Path to the source CSV                 |
+| `--db-url`     | built from env            | PostgreSQL connection URL              |
+| `--limit`      | `10000`                   | Max number of valid recipes to ingest  |
+| `--batch-size` | `100`                     | Documents per embeddings API call      |
 
 Example — a smaller run while iterating:
 
 ```bash
-python ingest.py --limit 2000 --batch-size 100
+uv run recipe-rag-ingest --limit 2000 --batch-size 100
 ```
 
 > **Note:** each run **drops and recreates** the database schema before loading, so it is
@@ -198,7 +212,7 @@ with a small LLM, then retrieves with hybrid SQL + vector similarity:
 **CLI**
 
 ```bash
-python search.py "I have chickpeas and feta, want something bright and crispy under 25 mins, vegetarian"
+uv run recipe-rag-search "I have chickpeas and feta, want something bright and crispy under 25 mins, vegetarian"
 ```
 
 Options: `--db-url`, `--top-k` (default 10), `--model`.
@@ -206,8 +220,11 @@ Options: `--db-url`, `--top-k` (default 10), `--model`.
 **API**
 
 ```bash
-uvicorn api:app --reload   # then
-curl -s localhost:8000/search -H 'Content-Type: application/json'   -d '{"query": "something bright and crispy under 25 mins, vegetarian", "top_k": 5}'
+uv run recipe-rag-api
+# or: uv run uvicorn recipe_rag.api:app --reload
+
+curl -s localhost:8000/search -H 'Content-Type: application/json' \
+  -d '{"query": "something bright and crispy under 25 mins, vegetarian", "top_k": 5}'
 ```
 
 Returns `{filters, results, relaxed}` where each result carries `title`, `minutes`,
@@ -215,10 +232,10 @@ Returns `{filters, results, relaxed}` where each result carries `title`, `minute
 
 **How it works**
 
-1. **Query understanding** — a small LLM (default `openai/gpt-4o-mini`, override via
-   `QUERY_LLM_MODEL`) emits strict JSON. The allowed `required_tags` are constrained to a
-   curated list intersected with the tags actually present in `recipe_tags`, and a
-   parse failure falls back to a pure vector query.
+1. **Query understanding** — a small LLM (default `deepseek/deepseek-v4.1-flash-1017`,
+   override via `QUERY_LLM_MODEL`) emits strict JSON. The allowed `required_tags` are
+   constrained to a curated list intersected with the tags actually present in
+   `recipe_tags`, and a parse failure falls back to a pure vector query.
 2. **Retrieval** — hard filters are applied in SQL (all required tags and all required
    ingredients must be present), ranked by `embedding <=> query_embedding`. It first uses
    the HNSW index (`hnsw.ef_search` = 400), retries with an exact scan if filtering
@@ -228,7 +245,26 @@ Returns `{filters, results, relaxed}` where each result carries `title`, `minute
    singular/plural variants, then matched with exact equality or a word-boundary regex
    (`\m...\M`), so `feta` matches `feta cheese` without `egg` matching `eggplant`.
 
+## Development
+
+```bash
+uv sync --all-groups            # install project + dev dependencies
+uv run ruff check .             # lint
+uv run ruff format .            # format
+uv run mypy src                 # type-check
+uv run pytest                   # run tests (no DB or API keys required)
+uv run pre-commit run -a        # run all pre-commit hooks
+```
+
+CI (`.github/workflows/ci.yml`) runs lint, type-checking, and tests on Python 3.11–3.13.
+
 ## Notes
 
 - Secrets live in `.env`, which is gitignored; use `.env.example` as the template.
 - `dataset/` is gitignored because of file size.
+- The unit tests in `tests/` cover the pure logic only and never touch the database,
+  the network, or API keys.
+
+## License
+
+[MIT](LICENSE) © 2026 cnikas
