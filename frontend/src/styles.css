@@ -1,0 +1,464 @@
+/* ── Base ──────────────────────────────────────────────────────────────── */
+
+:root {
+  --bg: #faf8f4;
+  --surface: #ffffff;
+  --text: #22272b;
+  --muted: #6f7681;
+  --border: #e6e2da;
+  --accent: #b4530a;
+  --accent-strong: #92400e;
+  --accent-soft: #fdf0e3;
+  --error-bg: #fdecec;
+  --error-text: #b91c1c;
+  --radius: 2px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 16px rgb(0 0 0 / 0.04);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.app {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 20px 40px;
+}
+
+.app-header {
+  padding: 44px 0 16px;
+  text-align: center;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: -0.02em;
+}
+
+.tagline {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+/* ── Search bar ────────────────────────────────────────────────────────── */
+
+.search-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 12px 0 16px;
+  background: linear-gradient(var(--bg) 82%, rgb(250 248 244 / 0));
+}
+
+.mode-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface);
+}
+
+.toggle-btn {
+  border: none;
+  border-radius: 2px;
+  padding: 4px 14px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.toggle-btn.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.search-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.search-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 16px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.search-row input:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ask-btn {
+  padding: 12px 22px;
+  font: inherit;
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+
+.ask-btn:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.ask-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── Entries ───────────────────────────────────────────────────────────── */
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 4px;
+}
+
+.entry {
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.question {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.chip {
+  padding: 3px 10px;
+  border-radius: 2px;
+  border: 1px solid rgb(180 83 10 / 0.2);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.75rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 2px;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+}
+
+.badge-relaxed {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid rgb(146 64 14 / 0.2);
+}
+
+.notice {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.error {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Answer + sources ───────────────────────────────────────────────────── */
+
+.answer {
+  font-size: 0.95rem;
+}
+
+.answer > :first-child {
+  margin-top: 0;
+}
+
+.answer > :last-child {
+  margin-bottom: 0;
+}
+
+.answer p {
+  margin: 0.5rem 0;
+}
+
+.answer ul,
+.answer ol {
+  margin: 0.5rem 0;
+  padding-left: 1.4rem;
+}
+
+.sources {
+  margin-top: 16px;
+}
+
+.sources h3 {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.source-card {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.source-rank {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* ── Recipe cards (shared) ──────────────────────────────────────────────── */
+
+.hits {
+  margin: 0;
+  padding-left: 26px;
+}
+
+.hit-card {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.hit-card:first-child {
+  border-top: none;
+}
+
+.card-title {
+  display: block;
+  font-weight: 600;
+}
+
+.card-mins {
+  margin-left: 8px;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.card-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.card-ingredients {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.85rem;
+}
+
+.card-snippet {
+  display: block;
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* The whole card is a button that opens the full recipe in a modal. */
+.card-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.card-button:hover .card-title,
+.card-button:focus-visible .card-title {
+  color: var(--accent-strong);
+}
+
+.card-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.card-button.source-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-open {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
+/* ── Recipe modal ─────────────────────────────────────────────────────── */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 6vh 20px;
+  background: rgb(34 39 43 / 0.45);
+  overflow-y: auto;
+}
+
+.modal {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  padding: 24px 28px 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.25);
+}
+
+.modal-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.modal-close:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.modal-title {
+  margin: 0 40px 6px 0;
+  font-size: 1.3rem;
+  letter-spacing: -0.01em;
+}
+
+.modal-section {
+  margin-top: 18px;
+}
+
+.modal-section h3 {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.modal-ingredients,
+.modal-steps {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.modal-ingredients li,
+.modal-steps li {
+  margin: 4px 0;
+}
+
+body.modal-open {
+  overflow: hidden;
+}
+
+/* ── Empty state + footer ───────────────────────────────────────────────── */
+
+.empty-state {
+  padding: 48px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.empty-state ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.empty-state li {
+  margin: 6px 0;
+  font-style: italic;
+}
+
+.app-footer {
+  margin-top: 40px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--muted);
+}

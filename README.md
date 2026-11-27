@@ -12,7 +12,7 @@ can be retrieved with **semantic (vector) search combined with structured filter
 > **Status:** the **ingestion pipeline**, the **hybrid search step** (query understanding
 > via a small LLM + vector/structured retrieval), and the **answer-generation step**
 > (grounded answers with recipe citations) are implemented through a FastAPI.
-> The web UI is planned — see the [Roadmap](#roadmap).
+> A minimal **web UI** (React) is included — see the [Web UI](#web-ui) section.
 
 ## Current features
 
@@ -79,6 +79,7 @@ are part of the same dataset but are not required by the ingestion pipeline.
 │   ├── generate.py            # generation step: grounded answers + citations
 │   └── api.py                 # FastAPI query API (POST /search, POST /answer, GET /health)
 ├── tests/                     # unit tests (no DB or API keys required)
+├── frontend/                  # React (Vite + TypeScript) web UI — see "Web UI"
 ├── docker-compose.yml         # PostgreSQL + pgvector service
 ├── pyproject.toml             # project metadata, dependencies, tooling config
 ├── .env.example               # template for required environment variables
@@ -187,7 +188,7 @@ LIMIT 3;
 ```
 
 The same pattern supports tag filters (`recipe_tags`), multiple ingredients, etc. This is
-the foundation the future retrieval API and web UI will build on.
+the foundation the retrieval API and web UI build on.
 
 ## Roadmap
 
@@ -196,7 +197,7 @@ the foundation the future retrieval API and web UI will build on.
 - [x] Retrieval layer (vector search + tag/ingredient/time filters)
 - [x] Query API (FastAPI) exposing hybrid search
 - [x] Generation step — grounded answers with recipe citations via an LLM (OpenRouter, API only)
-- [ ] Web UI — natural-language search/chat, filters, and recipe detail cards
+- [x] Web UI — natural-language search/chat, filters, and recipe detail cards
 - [ ] Evaluation & tuning (retrieval quality, reranking, embedding/model choices)
 
 ## Searching (query step)
@@ -242,7 +243,8 @@ curl -s localhost:8000/answer -H 'Content-Type: application/json' \
 ```
 
 Returns `{answer, sources, filters, relaxed}` where `sources` are the recipes actually cited
-(`id`, `title`, `minutes`, `tags`, `ingredients`, `similarity`). On a JSON parse failure the
+(`id`, `title`, `minutes`, `tags`, `ingredients`, `similarity`, `rank` — the recipe's citation
+number, matching the `[n]` markers in the answer text). On a JSON parse failure the
 raw reply is returned with an empty `sources` list instead of erroring.
 
 **How it works**
@@ -259,6 +261,23 @@ raw reply is returned with an empty `sources` list instead of erroring.
 3. **Ingredient matching** — each required ingredient is expanded with a synonym map and
    singular/plural variants, then matched with exact equality or a word-boundary regex
    (`\m...\M`), so `feta` matches `feta cheese` without `egg` matching `eggplant`.
+
+## Web UI
+
+A minimal **React** (Vite + TypeScript) frontend lives in `frontend/`. It offers a
+search box with two modes — **Answer** (grounded, cited answer via `POST /answer`)
+and **Search** (ranked recipe hits via `POST /search`) — and keeps a running list of
+your questions with the parsed filter chips, the markdown answer, and source cards
+numbered to match the `[n]` citations.
+
+The Vite dev server proxies `/api/*` to the backend, so no CORS setup is needed.
+
+```bash
+uv run recipe-rag-api                        # backend on 127.0.0.1:8000
+cd frontend && npm install && npm run dev    # UI on http://localhost:5173
+```
+
+`npm run build` (in `frontend/`) type-checks and bundles a production build.
 
 ## Development
 

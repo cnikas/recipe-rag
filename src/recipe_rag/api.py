@@ -77,6 +77,7 @@ class Source(BaseModel):
     tags: list[str]
     ingredients: list[str]
     similarity: float
+    rank: int | None = None  # 1-based position in the retrieved set; matches [n] citations
 
 
 class AnswerResponse(BaseModel):
@@ -86,6 +87,17 @@ class AnswerResponse(BaseModel):
     relaxed: bool
     refused: bool = False
     message: str = ""
+
+
+class RecipeOut(BaseModel):
+    """Full recipe by id — everything stored, including the numbered steps."""
+
+    id: int
+    title: str
+    minutes: int
+    tags: list[str]
+    ingredients: list[str]
+    instructions: str
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -154,6 +166,7 @@ def answer_endpoint(req: AnswerRequest):
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     result = gen.answer(client, get_db_url(), req.query, req.top_k)
+    ranks = result.get("ranks", [])
     return AnswerResponse(
         answer=result["answer"],
         refused=result.get("refused", False),
@@ -166,8 +179,9 @@ def answer_endpoint(req: AnswerRequest):
                 tags=h.tags,
                 ingredients=h.ingredients,
                 similarity=h.similarity,
+                rank=ranks[i] if i < len(ranks) else None,
             )
-            for h in result["sources"]
+            for i, h in enumerate(result["sources"])
         ],
         filters=FiltersOut(
             max_minutes=result["filters"].max_minutes,
@@ -176,6 +190,32 @@ def answer_endpoint(req: AnswerRequest):
             semantic_query=result["filters"].semantic_query,
         ),
         relaxed=result["relaxed"],
+    )
+
+
+@app.get("/recipes/{recipe_id}", response_model=RecipeOut)
+def recipe_endpoint(recipe_id: int):
+    """Full recipe by id — backs the frontend's "view full recipe" click."""
+    conn = psycopg.connect(get_db_url())
+    try:
+        row = conn.execute(
+            "SELECT id, title, minutes, tags, ingredients, instructions "
+            "FROM recipe_full WHERE id = %s",
+            (recipe_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Recipe {recipe_id} not found.")
+
+    return RecipeOut(
+        id=row[0],
+        title=row[1],
+        minutes=row[2],
+        tags=list(row[3]) if row[3] else [],
+        ingredients=list(row[4]) if row[4] else [],
+        instructions=row[5] or "",
     )
 
 

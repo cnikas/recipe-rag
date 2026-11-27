@@ -4,6 +4,7 @@ from recipe_rag.generate import (
     DEFAULT_EMPTY_ANSWER,
     MAX_INSTRUCTION_CHARS,
     RecipeContext,
+    _cited_ranks,
     _clean_cited_ids,
     _format_context,
     _select_cited,
@@ -133,6 +134,18 @@ class TestSelectCited:
     def test_empty_cited_falls_back_to_all(self):
         h1, h2 = _hit(1, "A"), _hit(2, "B")
         assert _select_cited([h1, h2], []) == [h1, h2]
+
+
+class TestCitedRanks:
+    def test_ranks_match_citation_numbers(self):
+        hits = [_hit(1, "A"), _hit(2, "B"), _hit(3, "C")]
+        cited = _select_cited(hits, [3, 1])  # retrieval order: A, C
+        assert _cited_ranks(hits, cited) == [1, 3]
+
+    def test_fallback_cites_all_ranks(self):
+        hits = [_hit(1, "A"), _hit(2, "B")]
+        cited = _select_cited(hits, [])
+        assert _cited_ranks(hits, cited) == [1, 2]
 
 
 class TestGenerateAnswer:

@@ -158,6 +158,16 @@ def _select_cited(hits: list[RecipeHit], cited_ids: list[int]) -> list[RecipeHit
     return list(hits)
 
 
+def _cited_ranks(hits: list[RecipeHit], cited: list[RecipeHit]) -> list[int]:
+    """1-based rank of each cited hit within the full retrieved list.
+
+    The answer prompt numbers recipes by retrieval order ([1], [2], ...), so this
+    maps each returned source back to the citation number used in the answer text.
+    """
+    rank_by_id = {h.id: rank for rank, h in enumerate(hits, start=1)}
+    return [rank_by_id[h.id] for h in cited]
+
+
 # ── Generation ───────────────────────────────────────────────────────────────
 
 
@@ -224,9 +234,11 @@ def answer(client: OpenAI, db_url: str, query: str, top_k: int = DEFAULT_ANSWER_
 
         contexts = fetch_recipe_context(conn, hits)
         answer_text, cited_ids = generate_answer(client, model, query, contexts)
+        cited = _select_cited(hits, cited_ids)
         return {
             "answer": answer_text,
-            "sources": _select_cited(hits, cited_ids),
+            "sources": cited,
+            "ranks": _cited_ranks(hits, cited),
             "filters": filters,
             "relaxed": relaxed,
             "refused": False,
