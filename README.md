@@ -9,6 +9,8 @@ can be retrieved with **semantic (vector) search combined with structured filter
 (cooking time, tags, ingredients). The end goal is a full RAG application with a
 **web UI** for natural-language recipe search and grounded Q&A.
 
+> **Disclaimer:** This was a weekend project built to practice AI engineering concepts.
+
 > **Status:** the **ingestion pipeline**, the **hybrid search step** (query understanding
 > via a small LLM + vector/structured retrieval), and the **answer-generation step**
 > (grounded answers with recipe citations) are implemented through a FastAPI.
